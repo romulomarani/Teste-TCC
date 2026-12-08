@@ -251,6 +251,7 @@ ul     { list-style: none; }
   display: flex; align-items: flex-start; justify-content: space-between;
   gap: var(--gap-md); flex-wrap: wrap;
 }
+.card-chart-actions { display: flex; gap: var(--gap-sm); flex-wrap: wrap; }
 
 /* Gauge (gráfico de rosca) */
 .gauge-wrap {
@@ -283,6 +284,7 @@ ul     { list-style: none; }
 .btn--primary:hover { background: var(--color-primary-dk); box-shadow: 0 6px 18px rgba(47,128,237,.4); }
 
 .btn--large { padding: 16px 28px; font-size: 1.05rem; border-radius: var(--radius-lg); }
+.btn--compact { padding: 7px 14px; font-size: .82rem; width: auto; border-radius: var(--radius-sm); }
 
 .btn--ghost {
   background: transparent; color: var(--color-danger);
@@ -383,6 +385,27 @@ input[type="time"].form-input { font-size: 1.15rem; }
 .qty-btn.active { border-color: var(--color-primary); background: var(--color-primary); color: #fff; }
 
 .custom-qty-area { display: flex; flex-direction: column; gap: var(--gap-xs); }
+
+.restock-balance {
+  display: grid; grid-template-columns: 1fr auto; align-items: center;
+  gap: 2px var(--gap-md); padding: var(--gap-md);
+  background: var(--color-primary-lt); border-radius: var(--radius-md);
+}
+.restock-balance span { font-size: .82rem; font-weight: 700; color: var(--color-muted); }
+.restock-balance strong { font: 900 1.5rem/1 var(--font-mono); color: var(--color-primary); }
+.restock-balance small { grid-column: 1 / -1; font-size: .75rem; color: var(--color-muted); }
+.restock-shortcuts { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--gap-sm); }
+.restock-qty-btn {
+  padding: 9px 6px; border: 1.5px solid var(--color-border);
+  border-radius: var(--radius-sm); background: var(--color-surface);
+  color: var(--color-primary); font-weight: 800;
+}
+.restock-qty-btn:hover:not(:disabled) { border-color: var(--color-primary); background: var(--color-primary-lt); }
+.restock-qty-btn:disabled { opacity: .4; cursor: not-allowed; }
+.restock-last {
+  font-size: .78rem; color: var(--color-muted); padding-top: var(--gap-sm);
+  border-top: 1px solid var(--color-border);
+}
 
 .selected-qty-display {
   text-align: center; font-size: .92rem; color: var(--color-muted);

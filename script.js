@@ -43,7 +43,7 @@ const state = {
 
   // Hardware
   connected:       false,
-  foodGrams:       180,    // gramas no pote (simulado)
+  foodGrams:       180,    // gramas no reservatório (simulado)
   lastFeedTime:    null,   // Date
   feederStatus:    'waiting', // 'full' | 'empty' | 'waiting'
 
@@ -155,14 +155,24 @@ async function apiFeed(grams, dogId) {
   await simulateDelay(300);
 
   if (state.foodGrams <= 0) {
-    return { success: false, message: 'Pote vazio! Reabasteça a ração.' };
+    return { success: false, message: 'Reservatório vazio! Reabasteça a ração.' };
+  }
+
+  if (grams > state.foodGrams) {
+    return {
+      success: false,
+      message: `Ração insuficiente. Há apenas ${state.foodGrams}g no reservatório.`,
+    };
   }
 
   // Desconta do reservatório
   state.foodGrams = Math.max(0, state.foodGrams - grams);
   state.lastFeedTime = new Date();
-  state.feederStatus = state.foodGrams <= 0 ? 'empty' : 'waiting';
+  state.feederStatus = state.foodGrams <= 0
+    ? 'empty'
+    : state.foodGrams > MAX_BOWL_CAPACITY_G * 0.8 ? 'full' : 'waiting';
   state.gaugeNeedsUpdate = true; // marca para atualização do gauge
+  persistFeederState();
 
   // Adiciona ao histórico do cachorro atual
   const dog = getCurrentDog();
@@ -185,6 +195,47 @@ async function apiFeed(grams, dogId) {
     success: true,
     message: `${grams}g liberados para ${dog?.name || 'o pet'}!`,
     remainingGrams: state.foodGrams,
+  };
+}
+
+/**
+ * POST /restock { grams }
+ * Registra a quantidade colocada no reservatório.
+ */
+async function apiRestock(grams) {
+  await simulateDelay(250);
+
+  const availableGrams = MAX_BOWL_CAPACITY_G - state.foodGrams;
+  if (grams <= 0 || grams > availableGrams) {
+    return {
+      success: false,
+      message: availableGrams <= 0
+        ? 'O reservatório já está cheio.'
+        : `A quantidade máxima que cabe agora é ${availableGrams}g.`,
+    };
+  }
+
+  state.foodGrams += grams;
+  state.feederStatus = state.foodGrams > MAX_BOWL_CAPACITY_G * 0.8 ? 'full' : 'waiting';
+  state.gaugeNeedsUpdate = true;
+
+  const now = new Date();
+  if (!Array.isArray(state.currentUser.feeder.restockHistory)) {
+    state.currentUser.feeder.restockHistory = [];
+  }
+  state.currentUser.feeder.restockHistory.unshift({
+    id: Date.now(),
+    date: now.toISOString(),
+    grams,
+    balanceGrams: state.foodGrams,
+  });
+  state.currentUser.feeder.restockHistory = state.currentUser.feeder.restockHistory.slice(0, 20);
+  persistFeederState();
+
+  return {
+    success: true,
+    addedGrams: grams,
+    totalGrams: state.foodGrams,
   };
 }
 
@@ -217,6 +268,18 @@ function saveCurrentUser() {
     users[idx] = state.currentUser;
     saveUsers(users);
   }
+}
+
+function persistFeederState() {
+  if (!state.currentUser) return;
+
+  state.currentUser.feeder = {
+    ...(state.currentUser.feeder || {}),
+    foodGrams: state.foodGrams,
+    lastFeedAt: state.lastFeedTime instanceof Date ? state.lastFeedTime.toISOString() : null,
+    restockHistory: state.currentUser.feeder?.restockHistory || [],
+  };
+  saveCurrentUser();
 }
 
 /**
@@ -253,7 +316,23 @@ function initSession() {
     schedules: dog.schedules || getMockSchedules(dog.id),
   }));
 
+  // O reservatório pertence ao alimentador, não ao pet selecionado.
+  const savedFoodGrams = Number(user.feeder?.foodGrams);
+  user.feeder = {
+    foodGrams: Number.isFinite(savedFoodGrams)
+      ? Math.max(0, Math.min(MAX_BOWL_CAPACITY_G, savedFoodGrams))
+      : state.foodGrams,
+    lastFeedAt: user.feeder?.lastFeedAt || null,
+    restockHistory: Array.isArray(user.feeder?.restockHistory) ? user.feeder.restockHistory : [],
+  };
+
   state.currentUser = user;
+  state.foodGrams = user.feeder.foodGrams;
+  const savedLastFeed = user.feeder.lastFeedAt ? new Date(user.feeder.lastFeedAt) : null;
+  state.lastFeedTime = savedLastFeed && !Number.isNaN(savedLastFeed.getTime()) ? savedLastFeed : null;
+  state.feederStatus = state.foodGrams <= 0
+    ? 'empty'
+    : state.foodGrams > MAX_BOWL_CAPACITY_G * 0.8 ? 'full' : 'waiting';
   saveCurrentUser();
 
   // Nome do usuário no nav
@@ -420,8 +499,6 @@ function selectDog(dogId) {
   if (!dog) return;
 
   state.currentDog = dog;
-  state.foodGrams  = 150 + Math.round(Math.random() * 100); // simula leitura do sensor
-  state.lastFeedTime = null;
   state.gaugeNeedsUpdate = true;
 
   // Atualiza chips de navegação
@@ -521,7 +598,7 @@ function refreshDashboard() {
     ? state.lastFeedTime.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
     : 'Nenhuma hoje';
 
-  // Ração no pote
+  // Ração no reservatório
   const pct = Math.max(0, Math.min(100, (state.foodGrams / MAX_BOWL_CAPACITY_G) * 100));
   document.getElementById('food-grams').textContent = `${state.foodGrams}g`;
   document.getElementById('food-level-bar').style.width = `${pct}%`;
@@ -529,8 +606,8 @@ function refreshDashboard() {
   // Status
   const statusEl = document.getElementById('feeder-status');
   const map = {
-    full:    { text: '🟢 Pote cheio',        css: 'full'    },
-    empty:   { text: '🔴 Pote vazio',         css: 'empty'   },
+    full:    { text: '🟢 Reservatório cheio', css: 'full'    },
+    empty:   { text: '🔴 Reservatório vazio', css: 'empty'   },
     waiting: { text: '🟡 Aguardando horário', css: 'waiting' },
   };
   const s = map[state.feederStatus] || map.waiting;
@@ -605,6 +682,101 @@ function initRefreshChartBtn() {
   document.getElementById('btn-refresh-chart')?.addEventListener('click', () => {
     updateGauge(true);
     showToast('Nível do reservatório atualizado', 'success', 2000);
+  });
+}
+
+function renderRestockModal() {
+  const availableGrams = Math.max(0, MAX_BOWL_CAPACITY_G - state.foodGrams);
+  const input = document.getElementById('restock-grams');
+  const confirmButton = document.getElementById('btn-confirm-restock');
+
+  document.getElementById('restock-current').textContent = `${state.foodGrams}g`;
+  document.getElementById('restock-available').textContent = `Capacidade disponível: ${availableGrams}g`;
+
+  if (input) {
+    input.value = '';
+    input.max = String(availableGrams);
+    input.disabled = availableGrams === 0;
+    input.placeholder = availableGrams > 0 ? `Máx: ${availableGrams}` : 'Reservatório cheio';
+  }
+  if (confirmButton) confirmButton.disabled = availableGrams === 0;
+
+  document.querySelectorAll('.restock-qty-btn').forEach(button => {
+    button.disabled = Number(button.dataset.restockQty) > availableGrams;
+  });
+
+  const lastRestock = state.currentUser?.feeder?.restockHistory?.[0];
+  const lastRestockEl = document.getElementById('restock-last');
+  if (lastRestockEl) {
+    if (lastRestock) {
+      const date = new Date(lastRestock.date);
+      const formattedDate = Number.isNaN(date.getTime())
+        ? 'data não disponível'
+        : date.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+      lastRestockEl.textContent = `Último reabastecimento: +${lastRestock.grams}g em ${formattedDate}.`;
+    } else {
+      lastRestockEl.textContent = 'Nenhum reabastecimento registrado.';
+    }
+  }
+}
+
+function initRestock() {
+  const modalId = 'modal-restock';
+  const input = document.getElementById('restock-grams');
+
+  document.getElementById('btn-open-restock')?.addEventListener('click', () => {
+    renderRestockModal();
+    openModal(modalId);
+    if (!input?.disabled) setTimeout(() => input.focus(), 0);
+  });
+
+  document.getElementById('modal-restock-close')?.addEventListener('click', () => closeModal(modalId));
+  document.getElementById(modalId)?.addEventListener('click', event => {
+    if (event.target.id === modalId) closeModal(modalId);
+  });
+
+  document.querySelectorAll('.restock-qty-btn').forEach(button => {
+    button.addEventListener('click', () => {
+      input.value = button.dataset.restockQty;
+      input.focus();
+    });
+  });
+
+  document.getElementById('restock-form')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const grams = Number(input.value);
+    const availableGrams = MAX_BOWL_CAPACITY_G - state.foodGrams;
+
+    if (!Number.isInteger(grams) || grams <= 0) {
+      showToast('Informe uma quantidade válida em gramas.', 'warning');
+      return;
+    }
+    if (grams > availableGrams) {
+      showToast(`Cabem no máximo ${availableGrams}g no reservatório.`, 'warning');
+      return;
+    }
+
+    const confirmButton = document.getElementById('btn-confirm-restock');
+    confirmButton.disabled = true;
+
+    try {
+      const result = await apiRestock(grams);
+      if (!result.success) {
+        showToast(result.message, 'warning');
+        renderRestockModal();
+        return;
+      }
+
+      closeModal(modalId);
+      updateGauge(true);
+      state.gaugeNeedsUpdate = false;
+      refreshDashboard();
+      showToast(`Reabastecimento registrado: +${result.addedGrams}g. Total: ${result.totalGrams}g.`, 'success');
+    } catch (error) {
+      showToast('Não foi possível registrar o reabastecimento.', 'danger');
+    } finally {
+      confirmButton.disabled = MAX_BOWL_CAPACITY_G - state.foodGrams <= 0;
+    }
   });
 }
 
@@ -1124,7 +1296,7 @@ function renderAlerts() {
   }
 
   if (state.foodGrams <= 0) {
-    alerts.push({ type: 'danger',  icon: '🚨', text: 'Pote vazio! Reabasteça imediatamente.' });
+    alerts.push({ type: 'danger',  icon: '🚨', text: 'Reservatório vazio! Reabasteça imediatamente.' });
   } else if (state.foodGrams < MAX_BOWL_CAPACITY_G * 0.2) {
     alerts.push({ type: 'warning', icon: '⚠️', text: `Nível baixo de ração: ${state.foodGrams}g restantes.` });
   }
@@ -1190,6 +1362,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initNavigation();
   initModals();
   initManualPage();
+  initRestock();
   initSchedulePage();
   initHistoryPage();
   initExportButtons();

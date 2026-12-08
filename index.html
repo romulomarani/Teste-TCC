@@ -77,6 +77,44 @@
     </div>
   </div>
 
+  <!-- ===== MODAL: REABASTECER RESERVATÓRIO ===== -->
+  <div class="modal-overlay" id="modal-restock" role="dialog" aria-modal="true" aria-labelledby="modal-restock-title" hidden>
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2 id="modal-restock-title">Reabastecer reservatório</h2>
+        <button class="modal-close" id="modal-restock-close" aria-label="Fechar"><i class="ph ph-x"></i></button>
+      </div>
+      <form class="modal-body" id="restock-form">
+        <div class="restock-balance" aria-live="polite">
+          <span>Estoque atual</span>
+          <strong id="restock-current">0g</strong>
+          <small id="restock-available">Capacidade disponível: 300g</small>
+        </div>
+
+        <div class="form-group">
+          <label for="restock-grams" class="form-label">Quantidade adicionada (g) <span class="required">*</span></label>
+          <div class="input-row">
+            <input type="number" id="restock-grams" class="form-input" min="1" max="300" step="1" placeholder="Ex: 200" required />
+            <span class="input-suffix">g</span>
+          </div>
+          <small class="hint-text">Informe somente o peso da ração colocada agora.</small>
+        </div>
+
+        <div class="restock-shortcuts" role="group" aria-label="Quantidades rápidas para reabastecer">
+          <button type="button" class="restock-qty-btn" data-restock-qty="50">+50g</button>
+          <button type="button" class="restock-qty-btn" data-restock-qty="100">+100g</button>
+          <button type="button" class="restock-qty-btn" data-restock-qty="200">+200g</button>
+        </div>
+
+        <p class="restock-last" id="restock-last">Nenhum reabastecimento registrado.</p>
+
+        <button type="submit" class="btn btn--primary btn--full" id="btn-confirm-restock">
+          <i class="ph ph-package"></i> Confirmar reabastecimento
+        </button>
+      </form>
+    </div>
+  </div>
+
   <!-- ===== TOP NAV (desktop) ===== -->
   <header class="top-nav" role="banner">
     <div class="top-nav__brand">
@@ -149,7 +187,7 @@
         <div class="card">
           <div class="card__icon"><i class="ph ph-scales"></i></div>
           <div class="card__body">
-            <span class="card__label">Ração no pote</span>
+            <span class="card__label">Ração no reservatório</span>
             <span class="card__value" id="food-grams">-- g</span>
           </div>
           <div class="level-bar">
@@ -173,12 +211,17 @@
             <h2 class="section-title">Nível do reservatório</h2>
             <p class="hint-text">Atualiza ao liberar ração ou ao clicar em "Atualizar"</p>
           </div>
-          <button class="btn btn--ghost-sm" id="btn-refresh-chart" aria-label="Atualizar gráfico">
-            <i class="ph ph-arrows-clockwise"></i> Atualizar
-          </button>
+          <div class="card-chart-actions">
+            <button class="btn btn--primary btn--compact" id="btn-open-restock">
+              <i class="ph ph-plus-circle"></i> Reabastecer
+            </button>
+            <button class="btn btn--ghost-sm" id="btn-refresh-chart" aria-label="Atualizar gráfico">
+              <i class="ph ph-arrows-clockwise"></i> Atualizar
+            </button>
+          </div>
         </div>
         <div class="gauge-wrap">
-          <canvas id="gauge-chart" width="220" height="220" aria-label="Gráfico de nível do pote"></canvas>
+          <canvas id="gauge-chart" width="220" height="220" aria-label="Gráfico de nível do reservatório"></canvas>
           <div class="gauge-label">
             <span id="gauge-pct">0%</span>
             <small>do reservatório</small>
